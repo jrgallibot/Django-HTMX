@@ -1,0 +1,155 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta http-equiv="X-UA-Compatible"
+              content="IE=edge">
+        <meta name="viewport"
+              content="width=device-width, initial-scale=1.0">
+        <meta name="description"
+              content="e1+ coding challenge">
+        <meta name="keywords"
+              content="e1+ coding challenge">
+        <title>e1+ coding challenge</title>
+        <link rel="icon"
+              href="{% static 'images/favicon.png' %}"
+              type="image/x-icon">
+        <link rel="stylesheet" href="{% static 'src/styles.css' %}">
+        <style>
+            @keyframes slide-in {
+                from {
+                    opacity: 0;
+                    transform: translateX(100%);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateX(0);
+                }
+            }
+            .animate-slide-in {
+                animation: slide-in 0.3s ease-out;
+            }
+        </style>
+        <script src="{% static 'src/preline.js' %}"></script>
+        <script src="{% static 'src/htmx.min.js' %}"></script>
+        <script src="{% static 'src/htmx-multi-swap.js' %}"></script>
+        <script src="{% static 'src/hyperscript.js' %}"></script>
+        <script src="{% static 'src/preline_patches.js' %}"></script>
+    </head>
+    <body class="bg-gray-50 dark:bg-slate-900"
+          hx-ext="multi-swap">
+        <!-- Toast Container -->
+        <div id="toast-container" class="fixed top-4 right-4 z-[100] space-y-2"></div>
+        
+        <div class="w-full mx-auto">
+            {% include "navbar/navbar.html" %}
+            {% block content %}
+                This is an empty page and should never be seen.
+            {% endblock content %}
+        </div>
+        <script>
+            // Configure HTMX to include CSRF token in headers
+            document.body.addEventListener('htmx:configRequest', (event) => {
+                // Try to get CSRF token from form first
+                const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]');
+                if (csrfToken) {
+                    event.detail.headers['X-CSRFToken'] = csrfToken.value;
+                } else {
+                    // Fall back to cookie (Django sets csrftoken cookie)
+                    const cookieValue = document.cookie
+                        .split('; ')
+                        .find(row => row.startsWith('csrftoken='))
+                        ?.split('=')[1];
+                    if (cookieValue) {
+                        event.detail.headers['X-CSRFToken'] = cookieValue;
+                    }
+                }
+            });
+            
+            // Toast notification function
+            window.showToast = function(message, type = 'success') {
+                const container = document.getElementById('toast-container');
+                if (!container) return;
+                
+                const toastId = 'toast-' + Date.now();
+                const bgColor = type === 'success' ? 'bg-green-500' : type === 'error' ? 'bg-red-500' : 'bg-blue-500';
+                const icon = type === 'success' ? 
+                    '<svg class="flex-shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' :
+                    type === 'error' ?
+                    '<svg class="flex-shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 6-12 12"/><path d="m6 6 12 12"/></svg>' :
+                    '<svg class="flex-shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
+                
+                const toast = document.createElement('div');
+                toast.id = toastId;
+                toast.className = `${bgColor} text-white rounded-lg shadow-lg p-4 flex items-center gap-3 min-w-[300px] max-w-[400px] animate-slide-in`;
+                toast.innerHTML = `
+                    <span class="flex-shrink-0">${icon}</span>
+                    <p class="flex-1 text-sm font-medium">${message}</p>
+                    <button onclick="document.getElementById('${toastId}').remove()" class="flex-shrink-0 text-white/80 hover:text-white">
+                        <svg class="size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 6-12 12"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                `;
+                
+                container.appendChild(toast);
+                
+                // Auto remove after 5 seconds
+                setTimeout(() => {
+                    const toastElement = document.getElementById(toastId);
+                    if (toastElement) {
+                        toastElement.style.opacity = '0';
+                        toastElement.style.transform = 'translateX(100%)';
+                        toastElement.style.transition = 'all 0.3s ease-out';
+                        setTimeout(() => toastElement.remove(), 300);
+                    }
+                }, 5000);
+            };
+            
+            // Listen for HTMX events to show toasts
+            // Use afterSettle to fire only once after all swaps complete (prevents duplicates from multi-swap)
+            const processedRequests = new Set();
+            document.body.addEventListener('htmx:afterSettle', function(event) {
+                // Check for toast data in response headers
+                const xhr = event.detail.xhr;
+                if (!xhr) return;
+                
+                // Use request URL + timestamp to prevent duplicate toasts
+                const requestId = xhr.responseURL + '-' + Date.now();
+                if (processedRequests.has(requestId)) return;
+                
+                const toastMessage = xhr.getResponseHeader('HX-Toast-Message');
+                const toastType = xhr.getResponseHeader('HX-Toast-Type') || 'success';
+                const redirectUrl = xhr.getResponseHeader('HX-Redirect');
+                
+                if (toastMessage) {
+                    // Check if we've already shown this exact toast recently (within 500ms)
+                    const recentKey = toastMessage + '-' + toastType;
+                    if (processedRequests.has(recentKey)) return;
+                    
+                    processedRequests.add(recentKey);
+                    window.showToast(toastMessage, toastType);
+                    // Clean up after 500ms
+                    setTimeout(() => processedRequests.delete(recentKey), 500);
+                }
+                
+                // Handle redirect after showing toast
+                if (redirectUrl) {
+                    setTimeout(() => {
+                        window.location.href = redirectUrl;
+                    }, 1000);
+                }
+            });
+            
+            // noinspection JSUnresolvedReference
+            window.htmx.onLoad(function() {
+                window.HSDropdown.autoInit();
+                window.HSOverlay.autoInit();
+                window.HSCopyMarkup.autoInit();
+                window.HSInputNumber.autoInit();
+                window.HSTooltip.autoInit();
+                window.HSSelect.autoInit();
+                window.HSStaticMethods.autoInit();
+            })
+        </script>
+    </body>
+</html>

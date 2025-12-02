@@ -1,0 +1,63 @@
+{% if invited %}
+    <div class="bg-green-50 border border-green-200 text-sm text-green-800 rounded-lg p-4 dark:bg-green-800/10 dark:border-green-900 dark:text-green-500 mb-4" role="alert">
+        <span class="font-bold">Success!</span> Invitation sent successfully.
+    </div>
+    <script>
+        // Close modal after showing success message
+        // Toast notification is handled via HTMX headers, so we don't need to show it here
+        setTimeout(function() {
+            // Find and click the close button (most reliable method)
+            var closeButton = document.querySelector('#invite-user-modal [data-hs-overlay="#invite-user-modal"]');
+            if (closeButton) {
+                closeButton.click();
+            } else {
+                // Fallback: manually hide the modal
+                var modal = document.querySelector('#invite-user-modal');
+                if (modal) {
+                    modal.classList.add('hidden');
+                    // Remove any overlay backdrop
+                    var backdrop = document.querySelector('.hs-overlay-backdrop');
+                    if (backdrop) {
+                        backdrop.remove();
+                    }
+                    document.body.classList.remove('overflow-hidden');
+                }
+            }
+        }, 1500);
+    </script>
+{% endif %}
+{% if invite_user_form.errors %}
+    <div class="bg-red-50 border border-red-200 text-sm text-red-800 rounded-lg p-4 dark:bg-red-800/10 dark:border-red-900 dark:text-red-500 mb-4" role="alert">
+        <span class="font-bold">Error!</span> Please correct the errors below.
+        {% if invite_user_form.email.errors %}
+            <ul class="mt-2 list-disc list-inside">
+                {% for error in invite_user_form.email.errors %}
+                    <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </div>
+    {# Toast notification is handled via HTMX headers, so we don't need to show it here #}
+{% endif %}
+<p class="text-sm text-gray-600 dark:text-gray-400 mb-4">Enter the email address of the user you would like to invite</p>
+<div class="mb-4">
+    <label for="invite-email" class="block text-sm font-medium mb-2 dark:text-white">Email</label>
+    <input type="email"
+           id="invite-email"
+           name="email"
+           class="py-3 px-4 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-400 dark:placeholder-neutral-500 dark:focus:ring-neutral-600"
+           value="{{ invite_user_form.email.value|default:'' }}"
+           required>
+</div>
+<div class="flex justify-end gap-x-2">
+    <button type="button" 
+            class="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-900 dark:border-neutral-700 dark:text-white dark:hover:bg-neutral-800"
+            data-hs-overlay="#invite-user-modal">
+        Cancel
+    </button>
+    <button type="submit"
+            class="py-2 px-3 inline-flex items-center gap-x-2 text-sm font-semibold rounded-lg border border-transparent bg-primary text-white hover:bg-primary-700 disabled:opacity-50 disabled:pointer-events-none">
+        Send Invitation
+    </button>
+</div>
+
